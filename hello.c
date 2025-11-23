@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * hello.c - Kernel module with parameter and linked list
+ * hello.c - Kernel module with BUG_ON and forced kmalloc failure
  * Author: Sas Yevhenii, IO-31
- * Date: November 23, 2025
+ * Lab 6: Debugging techniques
  */
 
 #include <linux/init.h>
@@ -14,7 +14,7 @@
 #include <linux/ktime.h>
 
 MODULE_AUTHOR("Sas Yevhenii <qwerty2015f5@gmail.com>");
-MODULE_DESCRIPTION("Hello world module with parameter and timing");
+MODULE_DESCRIPTION("Hello module with debugging - BUG_ON and forced errors");
 MODULE_LICENSE("GPL");
 
 /* Module parameter */
@@ -42,17 +42,28 @@ static int __init hello_init(void)
 	if (count == 0 || (count >= 5 && count <= 10))
 		pr_warn("Hello module: Warning! Parameter is %u\n", count);
 
-	if (count > 10) {
-		pr_err("Hello module: Error! Parameter %u > 10\n", count);
-		return -EINVAL;
-	}
+	/* BUG_ON instead of return -EINVAL for count > 10 */
+	BUG_ON(count > 10);
 
 	/* Print hello messages and record timestamps */
 	for (i = 0; i < count; i++) {
-		/* Allocate memory for timing entry */
-		entry = kmalloc(sizeof(*entry), GFP_KERNEL);
-		if (!entry)
+		/* Force kmalloc failure for 5th element (index 4) */
+		if (i == 4) {
+			pr_info("Hello module: Forcing kmalloc failure for element %u\n",
+				i + 1);
+			entry = NULL;  /* Simulate kmalloc failure */
+		} else {
+			/* Allocate memory for timing entry */
+			entry = kmalloc(sizeof(*entry), GFP_KERNEL);
+		}
+
+		if (!entry) {
+			pr_err("Hello module: kmalloc failed for element %u\n",
+			       i + 1);
+			/* This will cause NULL pointer dereference (kernel panic) */
+			entry->timestamp = ktime_get();
 			return -ENOMEM;
+		}
 
 		/* Record current kernel time */
 		entry->timestamp = ktime_get();
@@ -90,4 +101,3 @@ static void __exit hello_exit(void)
 
 module_init(hello_init);
 module_exit(hello_exit);
-

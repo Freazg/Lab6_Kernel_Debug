@@ -1,50 +1,57 @@
-# Лабораторна робота 4: Модулі ядра Linux
+# Lab6: Kernel Module Debugging
 
-**Студент:** Сас Євгеній, група IO-31, номер 20  
-**Дата:** 23 листопада 2025
+**Student:** Sas Yevhenii, IO-31
 
-## Опис
+## Description
 
-Kernel module з параметром та linked list для зберігання часу подій.
+Demonstrates kernel debugging techniques:
+- BUG_ON() instead of return -EINVAL
+- Forced kmalloc failure
+- Crash analysis with addr2line
+- Module section addresses via sysfs
 
-## Особливості
+## Key Changes
 
-- Параметр `count` - кількість виводів "Hello, world!" (default=1)
-- Перевірка параметрів:
-  - count=0 або 5-10: WARNING
-  - count>10: ERROR, модуль не завантажується
-- Linked list для зберігання timestamps (ktime_t)
-- Вивід часу кожної події при rmmod в наносекундах
+1. Line 46: BUG_ON(count > 10)
+2. Lines 48-54: Forced entry = NULL for 5th element
+3. Line 64: NULL pointer dereference
+4. Makefile: Added -g -DDEBUG
 
-## Компіляція
-```bash
-export KDIR=$HOME/repos/linux-stable
-export PATH=/opt/gcc-arm-8.3-2019.03-x86_64-arm-eabi/bin:$PATH
-export CROSS_COMPILE='ccache arm-eabi-'
-export ARCH=arm
-
+## Build
+```
 make
 ```
 
-## Тестування
-```bash
-# Без параметра
-insmod hello.ko
-rmmod hello
-
-# З параметром
-insmod hello.ko count=3
-rmmod hello
-
-# Перевірка параметра
-cat /sys/module/hello/parameters/count
+## Crash #1: BUG_ON (count=15)
+```
+kernel BUG at hello.c:46!
+PC: bf00504c = hello_init+0x4c
+Decoded: hello.c:46 (BUG_ON line)
 ```
 
-## Результати
+## Crash #2: NULL Pointer (count=7)
+```
+Forcing kmalloc failure for element 5
+Unhandled fault at 0x00000008
+PC: bf0050c8 = hello_init+0xc8
+Decoded: hello.c:64 (entry->timestamp)
+```
 
-Всі тести пройшли успішно:
-- ✅ count=1 (default)
-- ✅ count=0 (WARNING)
-- ✅ count=3 (нормальна робота)
-- ✅ count=7 (WARNING, між 5-10)
-- ✅ count=15 (ERROR, відмова завантаження)
+## Module Addresses
+```
+.init.text = 0xbf005000
+.rodata    = 0xbf001078
+.data      = 0xbf002000
+__bug_table = 0xbf00200c
+```
+
+## Analysis
+
+| Crash | Address | Offset | Line | Cause |
+|-------|---------|--------|------|-------|
+| #1 | bf00504c | 0x4c | 46 | BUG_ON |
+| #2 | bf0050c8 | 0xc8 | 64 | NULL+8 |
+
+## Author
+
+Sas Yevhenii, IO-31
